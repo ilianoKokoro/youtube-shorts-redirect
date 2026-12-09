@@ -3,6 +3,7 @@
     "name": "YouTube Shorts Redirect",
     "version": "1.0.0",
     "description": "Simple extension to redirect YouTube Shorts to the normal watch page using YouTube's internal SPA navigation.",
+    "minimum_chrome_version": "111",
     "permissions": [],
     "host_permissions": ["https://www.youtube.com/*"],
     "content_scripts": [
@@ -22,10 +23,13 @@
     "browser_specific_settings": {
         "gecko": {
             "id": "youtube-shorts-redirect@ilianokokoro.com",
-            "strict_min_version": "109.0"
+            "strict_min_version": "140.0",
+            "data_collection_permissions": {
+                "required": ["none"]
+            }
         },
         "gecko_android": {
-            "strict_min_version": "113.0"
+            "strict_min_version": "142.0"
         }
     }
 }
