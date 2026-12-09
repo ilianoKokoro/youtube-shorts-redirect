@@ -1,2 +1,3 @@
-# youtube-shorts-redirect
-Simple extension to redirect YT shorts to the normal player
+# Youtube Shorts Redirect
+
+Simple extension to redirect YouTube Shorts to the normal watch page using YouTube's internal SPA navigation.
