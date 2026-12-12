@@ -1,6 +1,6 @@
-# Youtube Shorts Redirect
+<img src="https://raw.githubusercontent.com/ilianoKokoro/youtube-shorts-redirect/refs/heads/main/icons/original.png" height="55">
 
-<img src="https://raw.githubusercontent.com/ilianoKokoro/youtube-shorts-redirect/refs/heads/main/icons/original.png" height="72">
+# Youtube Shorts Redirect
 
 The extension redirects YouTube Shorts to the regular video player using YouTube's internal navigation system. It provides a smoother, faster experience than traditional URL-based redirect extensions, without full page reloads. Also fixes a recent issue that breaks simpler redirection methods.
 
