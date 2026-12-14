@@ -1,94 +1,144 @@
 (() => {
-    "use strict";
+  "use strict";
 
-    /**
-     * Redirects a YouTube Shorts video to the Watch Page via YouTube SPA navigation.
-     *
-     * @param {string} shortsVideoId
-     */
-    function redirectShort(shortsVideoId) {
-        const target = document.querySelector("ytd-app") ?? document;
+  const RedirectPlatform = {
+    Desktop: 'Desktop',
+    Mobile: 'Mobile'
+  };
 
-        target.dispatchEvent(
-            new CustomEvent("yt-navigate", {
-                bubbles: true,
-                detail: {
-                    endpoint: {
-                        commandMetadata: {
-                            webCommandMetadata: {
-                                url: "/watch?v=" + shortsVideoId,
-                                webPageType: "WEB_PAGE_TYPE_WATCH",
-                                rootVe: 3832,
-                            },
-                        },
-                        watchEndpoint: {
-                            videoId: shortsVideoId,
-                        },
-                    },
+  const platform = location.hostname === "m.youtube.com"
+    ? RedirectPlatform.Mobile
+    : RedirectPlatform.Desktop;
+
+  const initialId = getShortsId(location.href);
+
+  // Functions
+
+  function getShortsId(url) {
+    const { hostname, pathname } = new URL(url, location.origin);
+    if (hostname !== location.hostname) {
+      return
+    };
+    return pathname.match(/^\/shorts\/([^/]+)/)?.[1];
+  }
+
+  function getReelId(e) {
+    return e.detail?.endpoint?.reelWatchEndpoint?.videoId
+  }
+
+  function redirectShort(id, platform) {
+    const href = `/watch?v=${id}`
+
+    let target;
+    let event;
+
+    switch (platform) {
+      case RedirectPlatform.Desktop:
+        target = document.querySelector("ytd-app") ?? document;
+
+        event = new CustomEvent("yt-navigate", {
+          bubbles: true,
+          detail: {
+            endpoint: {
+              commandMetadata: {
+                webCommandMetadata: {
+                  url: href,
+                  webPageType: "WEB_PAGE_TYPE_WATCH",
+                  rootVe: 3832,
                 },
-            }),
-        );
-    }
-
-    /**
-     * Intercepts YouTube navigation events containing a Shorts endpoint.
-     *
-     * @param {string} eventName
-     * @param {(detail: any) => string | undefined} extractVideoId
-     * @param {boolean} redirectAfterStop
-     */
-    function interceptShortsEvent(
-        eventName,
-        extractVideoId,
-        redirectAfterStop,
-    ) {
-        document.addEventListener(
-            eventName,
-            (e) => {
-                const shortsVideoId = extractVideoId(e.detail);
-
-                if (!shortsVideoId) return;
-
-                e.stopPropagation();
-                e.stopImmediatePropagation();
-
-                if (redirectAfterStop) {
-                    redirectShort(shortsVideoId);
-                }
+              },
+              watchEndpoint: {
+                videoId: id,
+              },
             },
-            true,
+          }
+        }
         );
-    }
-
-    // Direct URL load
-    const initialId = location.pathname.split("/shorts/")[1]?.split("?")[0];
-
-    if (initialId) {
-        window.addEventListener("DOMContentLoaded", () => {
-            redirectShort(initialId);
+        break;
+      case RedirectPlatform.Mobile:
+        target = window;
+        event = new CustomEvent("navigate", {
+          detail: {
+            href: href,
+            pushState: true,
+          },
         });
+        break;
     }
 
-    // Intercept stale yt-page-data-fetched with reel watch endpoint
-    // (backgrounded tab edge case)
-    interceptShortsEvent(
-        "yt-page-data-fetched",
-        (detail) => detail?.pageData?.endpoint?.reelWatchEndpoint?.videoId,
-        true,
-    );
+    target.dispatchEvent(event);
+  }
 
-    // Suppress stale yt-navigate-finish with reel watch endpoint
-    // (backgrounded tab edge case)
-    interceptShortsEvent(
-        "yt-navigate-finish",
-        (detail) => detail?.endpoint?.reelWatchEndpoint?.videoId,
-        false,
-    );
 
-    // SPA navigation interception
-    interceptShortsEvent(
-        "yt-navigate",
-        (detail) => detail?.endpoint?.reelWatchEndpoint?.videoId,
-        true,
+  function redirectInitialShort(id) {
+    let done = false;
+    let fallback;
+
+    const go = () => {
+      if (done || getShortsId(location.href) !== id) return;
+      done = true;
+      clearTimeout(fallback);
+      window.removeEventListener("state-navigateend", go);
+      redirectShort(id, platform);
+    };
+
+    const onInitialData = () => {
+      fallback = setTimeout(go, 100);
+    };
+
+    window.addEventListener("state-navigateend", go);
+    window.addEventListener("initialdata", onInitialData, { once: true });
+    fallback = setTimeout(go, 4000);
+  }
+
+  function interceptShortsEvent(
+    eventName,
+    extractVideoId,
+    { target = document, redirect = true, defer = false } = {},
+  ) {
+    target?.addEventListener(
+      eventName,
+      (e) => {
+        const id = extractVideoId(e);
+        if (!id) return;
+
+        e.preventDefault(); // cancels the pushState on mobile
+        e.stopImmediatePropagation();
+
+        if (!redirect) return;
+        const go = () => redirectShort(id, platform);
+        defer ? setTimeout(go) : go();
+      },
+      true,
     );
+  }
+
+  // Event listeners
+  if (initialId) {
+    if (platform === RedirectPlatform.Mobile) {
+      redirectInitialShort(initialId);
+    } else {
+      window.addEventListener("DOMContentLoaded", () => {
+        redirectShort(initialId, platform);
+      });
+    }
+  }
+
+  // Backgrounded tab edge cases (desktop)
+  interceptShortsEvent(
+    "yt-page-data-fetched",
+    (e) => e.detail?.pageData?.endpoint?.reelWatchEndpoint?.videoId,
+  );
+  interceptShortsEvent("yt-navigate-finish", getReelId, { redirect: false });
+
+  // SPA navigation: desktop
+  interceptShortsEvent("yt-navigate", getReelId);
+
+  // SPA navigation: mobile
+  if (platform === RedirectPlatform.Mobile) {
+    interceptShortsEvent("navigate", (e) => getShortsId(e.destination.url), {
+      target: window.navigation ?? null,
+      defer: true,
+    });
+  }
 })();
